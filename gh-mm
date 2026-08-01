@@ -1,0 +1,110 @@
+#!/bin/sh
+
+# gh-mm: migrate all issues and PRs from one milestone to another.
+
+set -eu
+
+usage() {
+  cat <<EOF
+Usage: gh mm [options] <from-milestone> <to-milestone>
+
+Migrate all issues and PRs from one milestone to another.
+Milestones are identified by title.
+
+Options:
+  -R, --repo OWNER/REPO  target repository (default: current directory's repo)
+  -n, --dry-run          show what would be migrated without changing anything
+  -h, --help             show this help
+EOF
+}
+
+die() {
+  echo "error: $*" >&2
+  exit 1
+}
+
+repo=""
+dry_run=0
+from_title=""
+to_title=""
+npos=0
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -R|--repo)
+      [ $# -ge 2 ] || die "$1 requires an argument"
+      repo="$2"
+      shift 2
+      ;;
+    -n|--dry-run)
+      dry_run=1
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    -*)
+      die "unknown option: $1"
+      ;;
+    *)
+      case "$npos" in
+        0) from_title="$1" ;;
+        1) to_title="$1" ;;
+        *) usage >&2; exit 1 ;;
+      esac
+      npos=$((npos + 1))
+      shift
+      ;;
+  esac
+done
+
+[ "$npos" -eq 2 ] || { usage >&2; exit 1; }
+
+[ "$from_title" != "$to_title" ] || die "source and target milestones are the same"
+
+if [ -z "$repo" ]; then
+  repo="$(gh repo view --json nameWithOwner -q .nameWithOwner)" ||
+    die "not in a repository; use --repo OWNER/REPO"
+fi
+
+# Look up a milestone's number by its title. Titles are unique per repo.
+milestone_number() {
+  MM_TITLE="$1" gh api --paginate "repos/$repo/milestones?state=all&per_page=100" \
+    --jq '.[] | select(.title == env.MM_TITLE) | .number'
+}
+
+from_number="$(milestone_number "$from_title")"
+[ -n "$from_number" ] || die "no milestone titled '$from_title' in $repo"
+
+to_number="$(milestone_number "$to_title")"
+[ -n "$to_number" ] || die "no milestone titled '$to_title' in $repo"
+
+# The issues endpoint returns PRs as well.
+items="$(gh api --paginate "repos/$repo/issues?milestone=$from_number&state=all&per_page=100" \
+  --jq '.[] | "\(.number)\t\(.title)"')"
+
+if [ -z "$items" ]; then
+  echo "nothing to migrate: no issues or PRs under '$from_title'"
+  exit 0
+fi
+
+tab="$(printf '\t')"
+count=0
+while IFS="$tab" read -r number title; do
+  if [ "$dry_run" -eq 1 ]; then
+    echo "would migrate #$number: $title"
+  else
+    gh api -X PATCH "repos/$repo/issues/$number" -F milestone="$to_number" --silent
+    echo "migrated #$number: $title"
+  fi
+  count=$((count + 1))
+done <<EOF
+$items
+EOF
+
+if [ "$dry_run" -eq 1 ]; then
+  echo "dry run: $count item(s) would move from '$from_title' to '$to_title'"
+else
+  echo "done: $count item(s) moved from '$from_title' to '$to_title'"
+fi
