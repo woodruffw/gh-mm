@@ -92,26 +92,32 @@ items="$(gh api --paginate "repos/$repo/issues?milestone=$from_number&state=open
   --jq '.[] | "\(.number)\t\(.title)"')"
 
 if [ -z "$items" ]; then
-  echo "nothing to migrate: no issues or PRs under '$from_title'"
-  exit 0
-fi
-
-tab="$(printf '\t')"
-count=0
-while IFS="$tab" read -r number title; do
-  if [ "$dry_run" -eq 1 ]; then
-    echo "would migrate #$number: $title"
-  else
-    gh api -X PATCH "repos/$repo/issues/$number" -F milestone="$to_number" --silent
-    echo "migrated #$number: $title"
-  fi
-  count=$((count + 1))
-done <<EOF
+  echo "nothing to migrate: no open issues or PRs under '$from_title'"
+else
+  tab="$(printf '\t')"
+  count=0
+  while IFS="$tab" read -r number title; do
+    if [ "$dry_run" -eq 1 ]; then
+      echo "would migrate #$number: $title"
+    else
+      gh api -X PATCH "repos/$repo/issues/$number" -F milestone="$to_number" --silent
+      echo "migrated #$number: $title"
+    fi
+    count=$((count + 1))
+  done <<EOF
 $items
 EOF
 
+  if [ "$dry_run" -eq 1 ]; then
+    echo "dry run: $count item(s) would move from '$from_title' to '$to_title'"
+  else
+    echo "done: $count item(s) moved from '$from_title' to '$to_title'"
+  fi
+fi
+
 if [ "$dry_run" -eq 1 ]; then
-  echo "dry run: $count item(s) would move from '$from_title' to '$to_title'"
+  echo "would close milestone '$from_title'"
 else
-  echo "done: $count item(s) moved from '$from_title' to '$to_title'"
+  gh api -X PATCH "repos/$repo/milestones/$from_number" -f state=closed --silent
+  echo "closed milestone '$from_title'"
 fi
