@@ -10,7 +10,7 @@ gh extension install woodruffw/gh-mm
 
 ## Usage
 
-Move all issues and PRs from `1.2.3` to `1.2.4`:
+Move all open issues and PRs from `1.2.3` to `1.2.4`:
 
 ```shell
 gh mm 1.2.3 1.2.4

@@ -87,8 +87,8 @@ if [ -z "$to_number" ]; then
   fi
 fi
 
-# The issues endpoint returns PRs as well.
-items="$(gh api --paginate "repos/$repo/issues?milestone=$from_number&state=all&per_page=100" \
+# The issues endpoint returns PRs as well. Only open items are migrated.
+items="$(gh api --paginate "repos/$repo/issues?milestone=$from_number&state=open&per_page=100" \
   --jq '.[] | "\(.number)\t\(.title)"')"
 
 if [ -z "$items" ]; then
