@@ -78,7 +78,14 @@ from_number="$(milestone_number "$from_title")"
 [ -n "$from_number" ] || die "no milestone titled '$from_title' in $repo"
 
 to_number="$(milestone_number "$to_title")"
-[ -n "$to_number" ] || die "no milestone titled '$to_title' in $repo"
+if [ -z "$to_number" ]; then
+  if [ "$dry_run" -eq 1 ]; then
+    echo "would create milestone '$to_title'"
+  else
+    to_number="$(gh api -X POST "repos/$repo/milestones" -f title="$to_title" --jq .number)"
+    echo "created milestone '$to_title'"
+  fi
+fi
 
 # The issues endpoint returns PRs as well.
 items="$(gh api --paginate "repos/$repo/issues?milestone=$from_number&state=all&per_page=100" \
